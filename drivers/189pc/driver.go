@@ -50,6 +50,10 @@ func (y *Cloud189PC) GetAddition() driver.Additional {
 	return &y.Addition
 }
 
+func (y *Cloud189PC) MapName(name string) string {
+	return normalizeCloud189Name(name)
+}
+
 func (y *Cloud189PC) Init(ctx context.Context) (err error) {
 	y.storageConfig = config
 	if y.isFamily() {

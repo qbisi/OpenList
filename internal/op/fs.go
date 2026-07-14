@@ -863,12 +863,28 @@ func needHandleObjsUpdateHook() bool {
 
 func wrapObjsName(storage driver.Driver, objs []model.Obj) {
 	if _, ok := storage.(driver.Getter); !ok {
-		model.WrapObjsName(objs)
+		for i := range objs {
+			objs[i] = &model.ObjWrapName{
+				Name: mappedObjName(storage, objs[i]),
+				Obj:  objs[i],
+			}
+		}
 	}
 }
 func wrapObjName(storage driver.Driver, obj model.Obj) model.Obj {
 	if _, ok := storage.(driver.Getter); !ok {
-		return model.WrapObjName(obj)
+		return &model.ObjWrapName{
+			Name: mappedObjName(storage, obj),
+			Obj:  obj,
+		}
 	}
 	return obj
+}
+
+func mappedObjName(storage driver.Driver, obj model.Obj) string {
+	name := obj.GetName()
+	if mapper, ok := storage.(driver.NameMapper); ok {
+		name = mapper.MapName(name)
+	}
+	return utils.MappingName(name)
 }

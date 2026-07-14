@@ -267,7 +267,7 @@ func (y *Cloud189PC) findFileByName(ctx context.Context, searchName string, fold
 		}
 		for i := 0; i < len(resp.FileListAO.FileList); i++ {
 			file := resp.FileListAO.FileList[i]
-			if file.Name == searchName {
+			if y.MapName(file.GetName()) == y.MapName(searchName) {
 				return &file, nil
 			}
 		}

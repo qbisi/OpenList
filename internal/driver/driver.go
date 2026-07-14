@@ -47,6 +47,13 @@ type Getter interface {
 	Get(ctx context.Context, path string) (model.Obj, error)
 }
 
+// NameMapper maps a provider object name to the name exposed by OpenList.
+// The original object is retained and passed back to the driver for operations.
+// It is applied when the core wraps names for drivers without Getter.
+type NameMapper interface {
+	MapName(name string) string
+}
+
 //type Writer interface {
 //	Mkdir
 //	Move
