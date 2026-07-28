@@ -26,6 +26,12 @@ type Config struct {
 	OnlyIndices bool `json:"only_indices"`
 	// prefer proxy download even if direct link is available
 	PreferProxy bool `json:"prefer_proxy"`
+	// driver-specific defaults for the common filename escape options
+	FilenameEscape FilenameEscapeConfig `json:"-"`
+}
+
+type FilenameEscapeConfig struct {
+	Chars string
 }
 type LinkCacheMode int8
 

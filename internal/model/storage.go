@@ -19,6 +19,8 @@ type Storage struct {
 	Disabled            bool      `json:"disabled"` // if disabled
 	DisableIndex        bool      `json:"disable_index"`
 	EnableSign          bool      `json:"enable_sign"`
+	FilenameEscape      bool      `json:"filename_escape"`
+	FilenameEscapeChars string    `json:"filename_escape_chars" gorm:"type:text"`
 	Sort
 	Proxy
 }

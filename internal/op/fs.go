@@ -182,9 +182,13 @@ func Get(ctx context.Context, storage driver.Driver, path string, excludeTempObj
 
 	// get the obj directly without list so that we can reduce the io
 	if g, ok := storage.(driver.Getter); ok {
-		obj, err := g.Get(ctx, path)
+		driverPath := escapeFilenamePath(storage, path)
+		obj, err := g.Get(ctx, driverPath)
+		if err != nil && driverPath != path && errs.IsObjectNotFound(err) {
+			obj, err = g.Get(ctx, path)
+		}
 		if err == nil {
-			return obj, nil
+			return wrapObjName(storage, obj), nil
 		}
 		if !errs.IsNotImplementError(err) && !errs.IsNotSupportError(err) {
 			return nil, errors.WithMessage(err, "failed to get obj")
@@ -231,7 +235,7 @@ func Link(ctx context.Context, storage driver.Driver, path string, args model.Li
 
 	mode := storage.Config().LinkCacheMode
 	if mode == -1 {
-		mode = storage.(driver.LinkCacheModeResolver).ResolveLinkCacheMode(path)
+		mode = storage.(driver.LinkCacheModeResolver).ResolveLinkCacheMode(escapeFilenamePath(storage, path))
 	}
 	typeKey := args.Type
 	if mode&driver.LinkCacheIP != 0 {
@@ -260,6 +264,9 @@ func Link(ctx context.Context, storage driver.Driver, path string, args model.Li
 		link, err := storage.Link(ctx, file, args)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed get link")
+		}
+		if filenameEscapeEnabled(storage) {
+			file = wrapObjName(storage, file)
 		}
 		ol := &objWithLink{link: link, obj: file}
 		if link.Expiration != nil {
@@ -337,11 +344,12 @@ func MakeDir(ctx context.Context, storage driver.Driver, path string) error {
 		}
 
 		var newObj model.Obj
+		driverName := escapeFilename(storage, dirName)
 		switch s := storage.(type) {
 		case driver.MkdirResult:
-			newObj, err = s.MakeDir(ctx, parentDir, dirName)
+			newObj, err = s.MakeDir(ctx, parentDir, driverName)
 		case driver.Mkdir:
-			err = s.MakeDir(ctx, parentDir, dirName)
+			err = s.MakeDir(ctx, parentDir, driverName)
 		default:
 			return nil, errs.NotImplement
 		}
@@ -355,7 +363,7 @@ func MakeDir(ctx context.Context, storage driver.Driver, path string) error {
 			if newObj == nil {
 				t := time.Now()
 				newObj = &model.Object{
-					Name:     dirName,
+					Name:     driverName,
 					IsFolder: true,
 					Modified: t,
 					Ctime:    t,
@@ -462,13 +470,14 @@ func Rename(ctx context.Context, storage driver.Driver, srcPath, dstName string)
 	}
 	oldName := srcRawObj.GetName()
 	srcObj := model.UnwrapObjName(srcRawObj)
+	driverName := escapeFilename(storage, dstName)
 
 	var newObj model.Obj
 	switch s := storage.(type) {
 	case driver.RenameResult:
-		newObj, err = s.Rename(ctx, srcObj, dstName)
+		newObj, err = s.Rename(ctx, srcObj, driverName)
 	case driver.Rename:
-		err = s.Rename(ctx, srcObj, dstName)
+		err = s.Rename(ctx, srcObj, driverName)
 	default:
 		return errs.NotImplement
 	}
@@ -487,7 +496,7 @@ func Rename(ctx context.Context, storage driver.Driver, srcPath, dstName string)
 				Cache.deleteDirectoryTree(stdpath.Join(dirKey, oldName))
 			}
 			if newObj == nil {
-				newObj = &model.ObjWrapMask{Obj: &model.ObjWrapName{Name: dstName, Obj: srcObj}, Mask: model.Temp}
+				newObj = &model.ObjWrapMask{Obj: &model.ObjWrapName{Name: driverName, Obj: srcObj}, Mask: model.Temp}
 			}
 			newObj = wrapObjName(storage, newObj)
 			cache.UpdateObject(oldName, newObj)
@@ -666,11 +675,15 @@ func Put(ctx context.Context, storage driver.Driver, dstDirPath string, file mod
 	}
 
 	var newObj model.Obj
+	driverFile := model.FileStreamer(file)
+	if name := escapeFilename(storage, file.GetName()); name != file.GetName() {
+		driverFile = &fileStreamerWithName{FileStreamer: file, name: name}
+	}
 	switch s := storage.(type) {
 	case driver.PutResult:
-		newObj, err = s.Put(ctx, parentDir, file, up)
+		newObj, err = s.Put(ctx, parentDir, driverFile, up)
 	case driver.Put:
-		err = s.Put(ctx, parentDir, file, up)
+		err = s.Put(ctx, parentDir, driverFile, up)
 	default:
 		return errs.NotImplement
 	}
@@ -680,7 +693,7 @@ func Put(ctx context.Context, storage driver.Driver, dstDirPath string, file mod
 			if cache, exist := Cache.dirCache.Get(Key(storage, dstDirPath)); exist {
 				if newObj == nil {
 					newObj = &model.Object{
-						Name:     file.GetName(),
+						Name:     driverFile.GetName(),
 						Size:     file.GetSize(),
 						Modified: file.ModTime(),
 						Ctime:    file.CreateTime(),
@@ -734,11 +747,12 @@ func PutURL(ctx context.Context, storage driver.Driver, dstDirPath, dstName, url
 		return errors.WithStack(errs.PermissionDenied)
 	}
 	var newObj model.Obj
+	driverName := escapeFilename(storage, dstName)
 	switch s := storage.(type) {
 	case driver.PutURLResult:
-		newObj, err = s.PutURL(ctx, dstDir, dstName, url)
+		newObj, err = s.PutURL(ctx, dstDir, driverName, url)
 	case driver.PutURL:
-		err = s.PutURL(ctx, dstDir, dstName, url)
+		err = s.PutURL(ctx, dstDir, driverName, url)
 	default:
 		return errors.WithStack(errs.NotImplement)
 	}
@@ -749,7 +763,7 @@ func PutURL(ctx context.Context, storage driver.Driver, dstDirPath, dstName, url
 				if newObj == nil {
 					t := time.Now()
 					newObj = &model.Object{
-						Name:     dstName,
+						Name:     driverName,
 						Modified: t,
 						Ctime:    t,
 						Mask:     model.Temp,
@@ -807,7 +821,7 @@ func GetDirectUploadInfo(ctx context.Context, tool string, storage driver.Driver
 	if err != nil {
 		return nil, errors.WithMessagef(err, "failed to get dir [%s]", dstDirPath)
 	}
-	info, err := du.GetDirectUploadInfo(ctx, tool, dstDir, dstName, fileSize)
+	info, err := du.GetDirectUploadInfo(ctx, tool, dstDir, escapeFilename(storage, dstName), fileSize)
 	if err != nil {
 		return nil, errors.WithStack(err)
 	}
@@ -862,13 +876,46 @@ func needHandleObjsUpdateHook() bool {
 }
 
 func wrapObjsName(storage driver.Driver, objs []model.Obj) {
-	if _, ok := storage.(driver.Getter); !ok {
-		model.WrapObjsName(objs)
+	if _, ok := storage.(driver.Getter); ok && !filenameEscapeEnabled(storage) {
+		return
+	}
+	for i := range objs {
+		objs[i] = wrapObjName(storage, objs[i])
 	}
 }
 func wrapObjName(storage driver.Driver, obj model.Obj) model.Obj {
-	if _, ok := storage.(driver.Getter); !ok {
-		return model.WrapObjName(obj)
+	if _, ok := storage.(driver.Getter); ok && !filenameEscapeEnabled(storage) {
+		return obj
 	}
-	return obj
+	name := obj.GetName()
+	if filenameEscapeEnabled(storage) {
+		name = utils.EscapeFilename(name, storage.GetStorage().FilenameEscapeChars, false)
+	}
+	return &model.ObjWrapName{Name: utils.MappingName(name), Obj: obj}
+}
+
+type fileStreamerWithName struct {
+	model.FileStreamer
+	name string
+}
+
+func (f *fileStreamerWithName) GetName() string { return f.name }
+
+func filenameEscapeEnabled(storage driver.Driver) bool {
+	return storage.GetStorage().FilenameEscape
+}
+
+func escapeFilename(storage driver.Driver, name string) string {
+	if !filenameEscapeEnabled(storage) {
+		return name
+	}
+	return utils.EscapeFilename(name, storage.GetStorage().FilenameEscapeChars, true)
+}
+
+func escapeFilenamePath(storage driver.Driver, path string) string {
+	parts := strings.Split(path, "/")
+	for i := range parts {
+		parts[i] = escapeFilename(storage, parts[i])
+	}
+	return strings.Join(parts, "/")
 }

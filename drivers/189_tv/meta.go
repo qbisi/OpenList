@@ -20,6 +20,9 @@ var config = driver.Config{
 	Name:        "189CloudTV",
 	DefaultRoot: "-11",
 	CheckStatus: true,
+	FilenameEscape: driver.FilenameEscapeConfig{
+		Chars: "’",
+	},
 }
 
 func init() {

@@ -173,6 +173,17 @@ func getMainItems(config driver.Config) []driver.Item {
 		Default:  "false",
 		Required: true,
 	})
+	items = append(items, driver.Item{
+		Name:    "filename_escape",
+		Type:    conf.TypeBool,
+		Default: "true",
+	})
+	items = append(items, driver.Item{
+		Name:    "filename_escape_chars",
+		Type:    conf.TypeText,
+		Default: config.FilenameEscape.Chars,
+		Help:    "Characters to escape as _xHHHH_ UTF-16 code units, one per line",
+	})
 	return items
 }
 func getAdditionalItems(t reflect.Type, defaultRoot string) []driver.Item {
